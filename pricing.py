@@ -556,28 +556,39 @@ def nuzul_login():
         print(f"نزل: فشل تسجيل الدخول: {e}")
         return ""
 
-def nuzul_update_direct_price(token, unit, price):
-    """يحدّث سعر الأيام الأسبوعية على موقع ترف المباشر عبر نزل."""
+def nuzul_update_direct_price(token, unit, price, today):
+    """يحدّث سعر اليوم على موقع ترف المباشر عبر pricing-rules (لا يمس الأيام الأخرى)."""
     nuzul_id = unit.get("nuzul_id", 0)
     if not nuzul_id:
         return "no_nuzul"
-    day_keys = ["sunday_price","monday_price","tuesday_price","wednesday_price",
-                "thursday_price","friday_price","saturday_price"]
-    body = {k: price for k in day_keys}
+    headers = {
+        "Authorization": f"Bearer {token}",
+        "Accept": "application/json",
+        "Content-Type": "application/json",
+    }
+    base = f"https://{NUZUL_BACKEND}/api/properties/{nuzul_id}/pricing-rules"
+    today_str = today.strftime("%Y-%m-%d")
     try:
-        r = requests.put(
-            f"https://{NUZUL_BACKEND}/api/properties/{nuzul_id}/pricing",
-            json=body,
-            headers={
-                "Authorization": f"Bearer {token}",
-                "Accept": "application/json",
-                "Content-Type": "application/json",
-            },
-            timeout=20
+        # اجلب الـ rules الحالية لترى إذا في rule لليوم
+        r = requests.get(base, headers=headers, timeout=20)
+        if r.status_code != 200:
+            print(f"  نزل-direct {unit['name']}: GET rules status {r.status_code}")
+            return "err"
+        rules = r.json().get("data", [])
+        existing = next(
+            (rule for rule in rules
+             if rule.get("start_date", "").startswith(today_str)
+             and rule.get("end_date", "").startswith(today_str)),
+            None
         )
-        if r.status_code == 200:
+        body = {"start_date": today_str, "end_date": today_str, "price": price}
+        if existing:
+            r2 = requests.put(f"{base}/{existing['id']}", json=body, headers=headers, timeout=20)
+        else:
+            r2 = requests.post(base, json=body, headers=headers, timeout=20)
+        if r2.status_code in (200, 201):
             return "ok"
-        print(f"  نزل-direct {unit['name']}: status {r.status_code} {r.text[:100]}")
+        print(f"  نزل-direct {unit['name']}: status {r2.status_code} {r2.text[:100]}")
         return "err"
     except Exception as e:
         print(f"  نزل-direct خطأ {unit['name']}: {e}")
@@ -976,7 +987,7 @@ def main():
                     base  = std_avg if "استديو" in utype else apt_avg
                     price = calc_price(base, strategy)
                     status = nuzul_update_price(nuzul_token, unit, price, today)
-                    direct_status = nuzul_update_direct_price(nuzul_token, unit, price)
+                    direct_status = nuzul_update_direct_price(nuzul_token, unit, price, today)
                     if status == "ok" or direct_status == "ok":
                         nuzul_ok[uid] = price
                     if status == "err":
