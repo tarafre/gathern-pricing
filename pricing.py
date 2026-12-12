@@ -567,7 +567,7 @@ def nuzul_update_direct_price(token, unit, price, today):
         "Content-Type": "application/json",
     }
     base = f"https://{NUZUL_BACKEND}/api/properties/{nuzul_id}/pricing-rules"
-    today_str = today.strftime("%Y-%m-%d")
+    today_str = today if isinstance(today, str) else today.strftime("%Y-%m-%d")
     try:
         # اجلب الـ rules الحالية لترى إذا في rule لليوم
         r = requests.get(base, headers=headers, timeout=20)
