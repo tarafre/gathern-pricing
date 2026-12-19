@@ -4,6 +4,10 @@ import os, time, re, statistics, requests, json, csv
 from datetime import datetime
 from playwright.sync_api import sync_playwright
 
+# Cloudflare يحجب User-Agent الافتراضي لـ python-requests (403)، فنرسل User-Agent متصفح
+_BROWSER_UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+requests.utils.default_user_agent = lambda name="python-requests": _BROWSER_UA
+
 # حمّل المتغيرات المحلية عند التشغيل على الجهاز
 _env_file = os.path.join(os.path.dirname(__file__), ".env.local")
 if os.path.exists(_env_file):
